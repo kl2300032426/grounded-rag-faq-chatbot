@@ -1,76 +1,81 @@
-# College FAQ RAG Chatbot
+# Grounded RAG FAQ Chatbot
 
-A Streamlit chatbot that searches a CSV or JSON dataset with Sentence Transformers embeddings and a FAISS cosine-similarity index, then generates a cited answer with Groq. The language model receives only the question and retrieved records. When no record clears the similarity threshold, the app returns exactly:
+A source-grounded Retrieval-Augmented Generation (RAG) chatbot built with **Streamlit**, **Sentence Transformers**, **FAISS** cosine-similarity search, and **Groq**. The language model receives **only** the user's question and retrieved dataset records—preventing hallucination. When no record clears the similarity threshold, the app returns exactly:
 
 > I could not find this information in the provided dataset.
 
-The included Northstar College FAQ is a small fictional teaching dataset; it is not official information about a real college.
-
-## Requirements
-
-- Python 3.10 or newer
-- A Groq API key for generated answers (create one in the Groq console)
-- Internet access the first time the embedding model is downloaded
-
-## Install and run
-
-```powershell
-cd C:\Users\Nagendra\Downloads\chatbot
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Add your key to `.env` as `GROQ_API_KEY=...`. The key stays server-side and is never displayed in the browser. Do not paste it into chat or commit `.env`. Then start Streamlit:
-
-```powershell
-streamlit run app.py --server.address 127.0.0.1
-```
-
-Open the local URL printed by Streamlit. The app binds to loopback so it is available only on this computer; do not expose it directly to a network. Uploaded CSV/JSON files are limited to 25 MB to constrain resource use. A shared deployment needs authentication and network restrictions, with the Groq key configured in the hosting platform's secret store. The first launch downloads `sentence-transformers/all-MiniLM-L6-v2` and creates the in-memory FAISS index. You can upload another `.csv` or `.json` file in the sidebar; JSON may be either a list of record objects or an object containing a `records`/`data` list. Rows that are empty or exact duplicates are removed. Retrieved records are used internally to ground answers and are not displayed in chat.
-
-Optional `.env` settings:
-
-```text
-GROQ_API_KEY=your_key
-GROQ_MODEL=openai/gpt-oss-120b
-```
-
-## How it works
-
-1. Load and clean the selected CSV/JSON file with pandas.
-2. Convert each row to a searchable text record and assign a source ID.
-3. Generate normalized sentence embeddings and add them to FAISS `IndexFlatIP` (cosine similarity).
-4. Retrieve up to the selected top-k records above the similarity threshold.
-5. If retrieval is empty, return the fixed not-found response without calling the LLM.
-6. Otherwise, send only those records and the question to Groq with a JSON-constrained prompt that forbids outside knowledge and requires record citations.
-7. Display only the concise answer in the chat; retrieved dataset records remain internal.
-
-The similarity threshold is an initial relevance guard, not a proof of factual entailment. Always review dataset quality, retrieval results, and model answers before using this demo for consequential decisions.
-
-## Tests and evaluation
-
-Run the local tests (they use a tiny deterministic embedding double and do not need an API key):
-
-```powershell
-python -m pytest -q
-```
-
-Run a real embedding/FAISS smoke evaluation against the bundled CSV:
-
-```powershell
-python evaluate.py
-```
-
-See [TEST_REPORT.md](TEST_REPORT.md) for ten example questions, expected/actual offline behavior, and groundedness notes. The local report uses a deterministic mock Groq response so it can be reproduced without credentials; to evaluate live generated answers, configure `GROQ_API_KEY` and ask the same questions in the app.
+The bundled Northstar College FAQ CSV is a small fictional teaching dataset; users can upload any custom CSV or JSON knowledge base (up to 25 MB) directly from the sidebar.
 
 ## Screenshots
 
-Screenshots were captured from the running Streamlit app:
+| Chatbot Home | Library Query (Grounded) | Tuition Query (Grounded) |
+|---|---|---|
+| ![Chatbot home](screenshots/chatbot-home.png) | ![Library answer](screenshots/library-answer.png) | ![Tuition answer](screenshots/tuition-answer.png) |
 
-- [Chatbot home](screenshots/chatbot-home.png)
-- [Library answer](screenshots/library-answer.png)
-- [Tuition answer](screenshots/tuition-answer.png)
+## Key Features
 
-The answer screenshots show the chatbot returning concise answers without exposing dataset records.
+- **Strict source grounding:** Prompts constrain Groq to JSON-structured answers derived solely from retrieved records, with source citations.
+- **Refusal guard:** Queries below the similarity threshold trigger a fixed refusal response without calling the LLM.
+- **Custom datasets:** Upload .csv or .json files (list of records or object with ecords/data); empty and duplicate rows are cleaned automatically.
+- **Fast local retrieval:** Uses sentence-transformers/all-MiniLM-L6-v2 embeddings with an in-memory FAISS IndexFlatIP cosine-similarity index.
+- **Offline tests & evaluation:** Automated pytest suite and evaluate.py smoke benchmark run without live API credentials.
+
+## Quick Start
+
+**Requirements:** Python 3.10+, a [Groq API key](https://console.groq.com/), and internet access on first run to download the embedding model.
+
+`powershell
+git clone https://github.com/kl2300032426/grounded-rag-faq-chatbot.git
+cd grounded-rag-faq-chatbot
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1    # macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env     # macOS/Linux: cp .env.example .env
+`
+
+Set your key in .env:
+
+`	ext
+GROQ_API_KEY=your_key_here
+GROQ_MODEL=openai/gpt-oss-120b
+`
+
+Run the app bound to loopback:
+
+`powershell
+streamlit run app.py --server.address 127.0.0.1
+`
+
+## How It Works
+
+1. Load and clean the selected CSV/JSON dataset with pandas.
+2. Convert each row into a searchable text record with a unique source ID.
+3. Generate normalized sentence embeddings and index them in FAISS IndexFlatIP.
+4. Retrieve up to 	op-k records exceeding the similarity threshold.
+5. If no records match, return the fixed refusal message without invoking the LLM.
+6. Otherwise, pass only the retrieved records and question to Groq with a JSON-constrained grounding prompt.
+7. Display a concise, grounded answer while keeping raw retrieved rows internal.
+
+> **Note:** Similarity thresholding is an initial relevance guard rather than a formal proof of entailment. Review retrieval quality and dataset curation before using in consequential workflows.
+
+## Tests & Evaluation
+
+Run unit tests (uses a deterministic embedding double; no API key required):
+
+`powershell
+python -m pytest -q
+`
+
+Run the real embedding/FAISS smoke evaluation on the bundled CSV:
+
+`powershell
+python evaluate.py
+`
+
+See [TEST_REPORT.md](TEST_REPORT.md) for 10 reproducible test cases, expected vs. offline evaluation outputs, and groundedness notes.
+
+## Security & Deployment Notes
+
+- API keys stay server-side in .env and are never exposed to the browser.
+- Uploaded files are capped at 25 MB.
+- Local runs bind to 127.0.0.1; public deployments should configure authentication, network controls, and platform secret storage.
